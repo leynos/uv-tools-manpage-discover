@@ -1,105 +1,53 @@
-# uv-tools-manpage-discover Users' Guide
+# User guide
 
-## Quality Gates
+## Install
 
-Before the first quality-gate run, initialize Git at the generated project root
-with `git init`. Python source discovery and Markdown table formatting use Git
-repository metadata.
+Install the command with uv:
 
-Generated projects use `make all` as the standard local quality gate. It runs
-these targets in order:
+```sh
+uv tool install git+https://github.com/leynos/uv-tools-manpage-discover.git
+```
 
-- `build`: create the local virtual environment and install development
-  dependencies with `uv sync --group dev`.
-- `check-fmt`: check Ruff formatting for Python sources and, when Rust is
-  enabled, `cargo fmt` for the Rust extension.
-- `lint`: run `lint-python` and, when Rust is enabled, `lint-rust`.
-- `typecheck`: run `ty check`.
-- `test`: run pytest and, when Rust is enabled, Rust tests.
-- `spelling`: regenerate `typos.toml` and check repository-wide spelling.
+The command is `uv-tools-manpage-discover`. A local checkout can be installed
+with `uv tool install .` from the repository root.
 
-Run `make markdownlint` separately to lint Markdown and run the same spelling
-gate. Run `make audit` separately to check dependencies with `pip-audit` and,
-when Rust is enabled, `cargo audit`.
+## Discover and install pages
 
-The Python baseline is `3.13` (minimum: 3.12).
+Run the command to discover manual pages exposed by installed uv tools and link
+them into the user manpath:
 
-Git discovers Python sources from tracked and untracked files, including hidden
-action directories. `lint-python` runs Ruff 0.17.8 and Interrogate for 100%
-docstring coverage, followed by the pinned base Pylint (`PYLINT_VERSION`). It
-uses the interpreter selected for the baseline:
+```sh
+uv-tools-manpage-discover
+```
 
-uv-managed CPython 3.13 (`PYLINT_PYTHON`)
+Use `--dry-run` to list planned links without changing the filesystem. Use
+`--tool-dir PATH` to select the uv tools directory and `--man-dir PATH` to
+select the destination man directory. By default, the tool directory is queried
+from `uv tool dir` through Cuprum. The default destination is
+`$XDG_DATA_HOME/man`, falling back to `~/.local/share/man`.
 
-The base sweep keeps `syntax-error` enabled, so a module that the interpreter
-cannot parse fails linting rather than being skipped.
+Discovery checks direct tool directories under the uv tools directory and their
+direct `share/man/man1` through `share/man/man9` directories. It accepts
+regular manual page files, including `.gz`, `.bz2`, `.xz`, and `.zst` pages. It
+does not follow symlinked source pages or search nested directories.
 
-The DF12 Python Lints v0.4.0 Pylint plugin adds its configured project rules.
-DF12 Pylint, Ambrleaks, Skylos, Vulture, and the duplication detector run as
-isolated tools on Python 3.14. Ambrleaks checks `tests/`; Skylos checks the
-repository, and Vulture checks test helpers. The duplication gate installs its
-pinned Nose detector with the shared verified installer before checking
-duplication families. `make lint-actions` validates GitHub Actions sources with
-actionlint, action-validator, yamllint, and shellcheck.
+## Conflicts and cleanup
 
-Ruff and `ty` run as isolated tools on Python 3.14; `ty` is pinned to 0.0.56.
-The Makefile pins mdtablefix to 0.6.1 for Markdown table formatting. CI
-installs these CLI tools and runs `make markdownlint`.
+Pages with the same logical name and section conflict, including compressed and
+uncompressed forms. Multiple installed tools providing the same page also
+conflict. Conflicting pages are reported and skipped. Existing destination
+files and links are never overwritten. The command exits with status 1 when it
+reports a conflict or an operational error, and status 0 otherwise.
 
-The spelling target regenerates `typos.toml` from the live shared dictionary
-and the `typos.local.toml` overlay on every run, so `typos.toml` is never drift
-checked in continuous integration. Run `make spelling` directly when updating
-documentation; commit the regenerated `typos.toml`. An ignored local cache
-remains usable when the shared source is temporarily offline.
+The destination contains `.uv-tools-manpage-discover.json`, which records the
+exact links managed by the command. On later runs, links recorded there are
+removed when their source page is no longer available. Cleanup only removes a
+link when it still matches the recorded source and destination. The manifest
+and links are intended for a user-owned man directory; concurrent external
+changes during a run are unsupported.
 
-Pytest discovery is limited to the top-level `tests/` tree. Keep generated
-project unit tests there rather than in package module directories or
-`unittests/` subdirectories, because CI coverage runs through xdist-backed
-SlipCover support.
+## Project checks
 
-When the Rust extension is enabled, `lint-rust` runs:
-
-- `cargo doc` with warnings denied;
-- `cargo clippy` with the generated Clippy configuration; and
-- Whitaker with `whitaker --all`.
-
-The generated Makefile never installs Whitaker; it fails with a clear error
-when the wrapper is missing. Install it yourself with `whitaker-installer` (see
-<https://github.com/leynos/whitaker>) before running local Rust linting.
-
-## Dependency Auditing
-
-Run `make audit` to check generated project dependencies for known
-vulnerabilities. All generated projects run `pip-audit` against the Python
-environment created by `uv sync --group dev`. CI skips `make audit` for
-Dependabot pull requests; a weekly scheduled audit on the default branch is the
-compensating control. Rust-enabled projects also run `cargo audit` from the
-`rust_extension` crate directory.
-
-## Scheduled Mutation Testing
-
-The `.github/workflows/mutation-testing.yml` workflow runs mutation testing
-daily at 09:30 UTC and can also be started manually from GitHub Actions. Adjust
-the generated cron schedule to stagger it against other repositories.
-
-For projects whose minimum Python version is 3.13 or newer, the workflow runs
-mutmut against `uv_tools_manpage_discover/`. The Python mutation job is omitted
-for older baselines because the shared workflow helpers require Python 3.13 or
-newer.
-
-## Rust Test Behaviour
-
-Rust-enabled projects use `cargo nextest run` when `cargo-nextest` is
-available. If `cargo-nextest` is not installed, the generated `test` target
-falls back to `cargo test`. Rust documentation tests still run through
-`cargo test --doc`.
-
-If cargo is missing from the local environment, generated Rust test targets
-fail early with a clear error instead of falling through to an unusable `cargo`
-invocation.
-
-## Cleaning Local State
-
-Run `make clean` to remove local build and cache outputs, including `.venv`,
-`.uv-cache`, `.uv-tools`, Python cache directories, coverage outputs, and Rust
-`target` output when the Rust extension is enabled.
+The project requires Python 3.13 or newer. Run `uv sync --group dev` followed by
+`make all` to run formatting checks, lint, type checking, and tests. Run
+`make markdownlint` when editing documentation.

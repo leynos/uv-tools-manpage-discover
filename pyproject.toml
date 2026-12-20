@@ -1,11 +1,14 @@
 [project]
 name = "uv-tools-manpage-discover"
 version = "0.1.0"
-description = "uv-tools-manpage-discover package"
+description = "Link manual pages from uv tool environments into the user manpath."
 readme = "README.md"
 requires-python = ">=3.13"
 license = { text = "ISC" }
-dependencies = []
+dependencies = [
+    "cuprum==0.2.0b3",
+    "cyclopts==4.25.2",
+]
 
 [dependency-groups]
 dev = [
@@ -20,6 +23,9 @@ dev = [
     "ty==0.0.56",
     "pytest-timeout",
     "pytest-xdist",
+    "pytest-bdd>=9.0.1",
+    "hypothesis>=6.177.1",
+    "build>=1.6.1",
 ]
 
 [tool.ruff]
@@ -324,6 +330,8 @@ exclude = [".venv/**", ".uv-cache/**", ".uv-tools/**", ".tools/**", ".git/**"]
 # dead-helper detection there. Names collected by pytest are entry points;
 # their function bodies and all other definitions remain checked.
 [tool.vulture]
+# pytest-bdd registers these steps with pytest during collection.
+ignore_decorators = ["@precondition", "@when", "@then"]
 ignore_names = ["test_*", "pytestmark"]
 min_confidence = 60
 
@@ -352,3 +360,8 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["uv_tools_manpage_discover"]
 
+[project.scripts]
+uv-tools-manpage-discover = "uv_tools_manpage_discover.cli:app"
+
+[tool.hatch.build.targets.wheel.shared-data]
+"man/uv-tools-manpage-discover.1" = "share/man/man1/uv-tools-manpage-discover.1"
