@@ -1,6 +1,35 @@
 # Developer guide
 
-This guide explains the contributor workflow for the generated project.
+This guide explains how `uv-tools-manpage-discover` is organized and how to
+contribute to it.
+
+## Internal modules
+
+| Module         | Responsibility                                | Main functions                       |
+| -------------- | --------------------------------------------- | ------------------------------------ |
+| `policy.py`    | Page identity, provider decisions and actions | `page_key`, `decision`               |
+| `installer.py` | Reading, linking and recording pages          | `plan_links`, `apply_and_record`     |
+| `locations.py` | Default tool and manual directories           | `tool_directory`, `manual_directory` |
+| `cli.py`       | Options, reports and exit status              | `app`                                |
+
+The [discovery design](discovery-design.md) defines the conflict, ownership and
+partial-failure rules. Keep filesystem access out of `policy.py`, keep writes
+out of `plan_links`, and keep terminal output in `cli.py`.
+
+`tests/support.py` builds isolated tool collections for the test suite. Use it
+instead of writing to a real manual directory.
+
+## Dependencies and packaging
+
+The command uses Cuprum to run `uv tool dir` and Cyclopts to parse options. The
+development group adds these tools for the project's own tests and releases:
+
+- `pytest-bdd` runs the scenarios in `tests/install.feature`.
+- `hypothesis` checks page naming, provider decisions and link ownership.
+- `build` is the frontend for `make build-release`.
+
+Hatchling installs the `uv-tools-manpage-discover` console script and places
+the command's manual under `share/man/man1`.
 
 ## Local workflow
 

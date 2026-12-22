@@ -1,16 +1,41 @@
-"""Discover direct package data and reconcile links created by this command."""
+"""Plan links for direct package data, then apply and record them."""
 
 import collections as co
 import collections.abc as cabc
+import dataclasses as dc
 import json
 import stat
 import tempfile
 import typing as typ
 from pathlib import Path
 
-from .policy import decision, page_key
+from .policy import Action, Conflict, Install, Remove, decision, page_key
 
 _RECORD = ".uv-tools-manpage-discover.json"
+
+type _Entries = cabc.Mapping[str, cabc.Mapping[str, Path | None]]
+
+
+@dc.dataclass(frozen=True, slots=True)
+class Plan:
+    """Describe the changes that reconcile one manual directory.
+
+    Attributes
+    ----------
+    record
+        Ownership manifest to update.
+    recorded
+        Sources listed in the manifest when the plan was made.
+    owned
+        Recorded sources whose links are still in place.
+    actions
+        Changes and conflicts in the order they apply.
+    """
+
+    record: Path
+    recorded: frozenset[Path]
+    owned: frozenset[Path]
+    actions: tuple[Action, ...]
 
 
 def _directory(path: Path) -> bool:
@@ -138,12 +163,12 @@ def _read_manifest(record: Path) -> object:
     return json.loads(record.read_text(encoding="utf-8"))
 
 
-def _ownership(record: Path) -> set[Path]:
+def _ownership(record: Path) -> frozenset[Path]:
     """Accept only absolute source paths with validated manual filenames.
 
     Returns
     -------
-    set[Path]
+    frozenset[Path]
         Sources linked by earlier runs.
 
     Raises
@@ -155,7 +180,7 @@ def _ownership(record: Path) -> set[Path]:
     if not _valid_manifest(data):
         message = f"Invalid ownership file: {record}"
         raise ValueError(message)
-    return {Path(item) for item in data}
+    return frozenset(map(Path, data))
 
 
 def _valid_manifest(data: object) -> typ.TypeGuard[list[str]]:
@@ -187,7 +212,7 @@ def _valid_source(value: object) -> bool:
     )
 
 
-def _save(record: Path, owned: set[Path]) -> None:
+def _save(record: Path, owned: cabc.Set[Path]) -> None:
     """Publish a complete manifest atomically."""
     with tempfile.NamedTemporaryFile(dir=record.parent, delete=False) as handle:
         temp = Path(handle.name)
@@ -199,78 +224,142 @@ def _save(record: Path, owned: set[Path]) -> None:
             temp.unlink(missing_ok=True)
 
 
-def _prune(
-    root: Path,
-    current: dict[str, dict[str, Path | None]],
-    owned: set[Path],
-    *,
-    dry_run: bool,
-) -> set[Path]:
-    """Only retire vanished sources whose exact link remains in place.
+def _link(root: Path, source: Path) -> Path:
+    """Place a page under the section directory it came from.
 
     Returns
     -------
-    set[Path]
-        Retained ownership entries.
+    Path
+        Destination path.
     """
-    retained = set()
-    for source in sorted(owned):
-        key = page_key(source.parent.name, source.name)
-        if not key or current[key].get(source.name) != source:
-            continue
-        try:
-            source.stat()
-        except FileNotFoundError:
-            link = root / source.parent.name / source.name
-            print("remove", link)
-            if not dry_run:
-                link.unlink()
-            del current[key][source.name]
-        else:
-            retained.add(source)
-    return retained
+    return root / source.parent.name / source.name
 
 
-def synchronize(tools: Path, manual: Path, *, dry_run: bool) -> bool:
-    """Install unambiguous links and return whether all pages reconciled.
+def _is_linked(source: Path, current: _Entries) -> bool:
+    """Require the exact link so user replacements lose ownership.
 
     Returns
     -------
     bool
-        True if every logical page had a unique, compatible provider.
+        Whether the destination still links to the source.
+    """
+    key = page_key(source.parent.name, source.name) or ""
+    return current.get(key, {}).get(source.name) == source
+
+
+def _is_missing(source: Path) -> bool:
+    """Treat only absence as removal so that denied reads propagate.
+
+    Returns
+    -------
+    bool
+        Whether the source no longer exists.
+    """
+    try:
+        source.stat()
+    except FileNotFoundError:
+        return True
+    return False
+
+
+def _vacate(current: _Entries, removals: cabc.Iterable[Remove]) -> _Entries:
+    """Describe the destination as it will be after the removals.
+
+    Returns
+    -------
+    _Entries
+        Occupied filenames without the retired links.
+    """
+    gone = {action.link.name for action in removals}
+    return {
+        key: {name: target for name, target in names.items() if name not in gone}
+        for key, names in current.items()
+    }
+
+
+def _place(
+    root: Path, pages: cabc.Mapping[str, list[Path]], occupied: _Entries
+) -> cabc.Iterator[Action]:
+    """Propose links for unambiguous pages and report the others.
+
+    Yields
+    ------
+    Action
+        An installation or a conflict.
+    """
+    for key, sources in sorted(pages.items()):
+        match decision(sources, occupied.get(key, {})):
+            case "conflict":
+                yield Conflict(key, tuple(sources))
+            case "install":
+                yield Install(_link(root, sources[0]), sources[0])
+
+
+def plan_links(tools: Path, manual: Path) -> Plan:
+    """Compare the tools, links and manifest without changing any of them.
+
+    An unreadable directory raises `OSError`. A redirected section directory or
+    an invalid manifest raises `ValueError`.
+
+    Returns
+    -------
+    Plan
+        Removals followed by installations and conflicts.
 
     Examples
     --------
-    Preview an isolated collection with
-    `synchronize(Path("tools"), Path("man"), dry_run=True)`.
+    Inspect an isolated collection with
+    `plan_links(Path("tools"), Path("man")).actions`.
     """
     pages = _discover(tools.resolve(strict=True))
     current = _destinations(manual)
     record = manual / _RECORD
-    previous = _ownership(record)
-    owned = _prune(manual, current, previous, dry_run=dry_run)
-    success = True
+    recorded = _ownership(record)
+    owned = frozenset(source for source in recorded if _is_linked(source, current))
+    removals = tuple(
+        Remove(_link(manual, source), source)
+        for source in sorted(owned)
+        if _is_missing(source)
+    )
+    placements = _place(manual, pages, _vacate(current, removals))
+    return Plan(record, recorded, owned, (*removals, *placements))
+
+
+def apply_and_record(plan: Plan) -> None:
+    """Apply a plan, then record ownership even if an action failed.
+
+    Completed changes are recorded before an `OSError` from a later action
+    propagates. If the manifest cannot be saved, the links created by this call
+    are removed, because a later run could not tell them from foreign links.
+
+    Examples
+    --------
+    Apply an isolated collection with
+    `apply_and_record(plan_links(Path("tools"), Path("man")))`.
+    """
+    owned = set(plan.owned)
+    created: list[Path] = []
     try:
-        for key, sources in sorted(pages.items()):
-            action = decision(sources, current[key])
+        for action in plan.actions:
             match action:
-                case "conflict":
-                    print("conflict", key, *sources)
-                    success = False
-                case "install":
-                    source = sources[0]
-                    _install(manual, source, owned, dry_run=dry_run)
+                case Remove():
+                    action.link.unlink()
+                    owned.discard(action.source)
+                case Install():
+                    action.link.parent.mkdir(parents=True, exist_ok=True)
+                    action.link.symlink_to(action.source)
+                    created.append(action.link)
+                    owned.add(action.source)
     finally:
-        if not dry_run and previous != owned:
-            _save(record, owned)
-    return success
+        if owned != plan.recorded:
+            _record(plan.record, owned, created)
 
 
-def _install(manual: Path, source: Path, owned: set[Path], *, dry_run: bool) -> None:
-    """Record ownership only after exclusive symlink creation succeeds."""
-    link = manual / source.parent.name / source.name
-    print("install", link, "->", source)
-    if not dry_run:
-        link.parent.mkdir(parents=True, exist_ok=True)
-        link.symlink_to(source)
-        owned.add(source)
+def _record(record: Path, owned: cabc.Set[Path], created: list[Path]) -> None:
+    """Withdraw new links unless the manifest that owns them is saved."""
+    try:
+        _save(record, owned)
+    except BaseException:
+        for link in created:
+            link.unlink()
+        raise

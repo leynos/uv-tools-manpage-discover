@@ -1120,14 +1120,14 @@ requires-dist = [
 
 [package.metadata.requires-dev]
 dev = [
-    { name = "build", specifier = ">=1.6.1" },
+    { name = "build", specifier = ">=1.6.1,<2" },
     { name = "cyclopts", specifier = "==4.25.2" },
-    { name = "hypothesis", specifier = ">=6.177.1" },
+    { name = "hypothesis", specifier = ">=6.177.1,<7" },
     { name = "interrogate" },
     { name = "pip-audit" },
     { name = "pyright" },
     { name = "pytest" },
-    { name = "pytest-bdd", specifier = ">=9.0.1" },
+    { name = "pytest-bdd", specifier = ">=9.0.1,<10" },
     { name = "pytest-timeout" },
     { name = "pytest-xdist" },
     { name = "pyyaml", specifier = "==6.0.3" },

@@ -12,27 +12,45 @@ The configured tool directory contains one direct child directory per installed
 tool. Discovery reads regular files directly under each tool's `share/man/man1`
 through `share/man/man9` directories. Source symlinks and nested directories
 are ignored. Recognized compressed suffixes are `.gz`, `.bz2`, `.xz`, and
-`.zst`.
+`.zst`. A subsection page such as `foo.3ssl` is accepted in the directory of
+its parent section.
 
-The logical identity of a page is its manual-page filename and section. A
-compressed and uncompressed file with the same identity are competing
-providers. Multiple tools providing the same identity are also conflicts.
-Ambiguous identities are reported and skipped so directory enumeration order
-cannot select a provider. The installer does not overwrite destination paths.
+The logical identity of a page is its filename without a compression suffix, so
+`foo.3` and `foo.3ssl` are separate pages. A compressed and uncompressed file
+with the same identity are competing providers. Multiple tools providing the
+same identity are also conflicts. Ambiguous identities are reported and skipped
+so directory enumeration order cannot select a provider. The installer does not
+overwrite destination paths.
 
 ## Components
 
-- `policy.py` groups discovered paths by logical page and identifies unique
-  providers and conflicts without changing the filesystem.
-- `installer.py` reads and writes destination links and the ownership
-  manifest. It removes stale links only when the exact link still matches the
-  manifest entry.
-- `cli.py` resolves command options, obtains the default tool directory by
-  invoking `uv tool dir` through Cuprum, and presents the planned or completed
-  operation to the user.
+- `policy.py` identifies page names, classifies providers against occupied
+  destination names, and defines the install, remove and conflict actions. It
+  does not access the filesystem.
+- `installer.py` groups discovered paths by page and separates the query from
+  the command. `plan_links` reads the tools, links and manifest and returns the
+  actions. `apply_and_record` carries them out and saves the manifest. A stale
+  link is removed only when it still matches its manifest entry.
+- `locations.py` resolves the default directories. `ask_uv` runs `uv tool dir`
+  through Cuprum with a deadline, and `tool_directory` validates its answer.
+  The lookup is a parameter, so validation can be tested without uv.
+- `cli.py` resolves command options, prints the plan, and applies it unless a
+  dry run was requested.
+
+These modules are internal to the command. Other projects should run the
+command instead of importing them.
 
 The default destination is `$XDG_DATA_HOME/man`, or `~/.local/share/man` when
 the variable is unset. `--tool-dir` and `--man-dir` allow explicit paths.
+
+## Partial failure
+
+`apply_and_record` saves the manifest after a failed action so that completed
+links stay owned and an unremoved stale link can be retried. If the manifest
+itself cannot be saved, the links created by that run are withdrawn. Without a
+record, a later run would treat them as foreign and never retire them. The
+command prints its plan before applying it, so an error message means that some
+of the printed changes were not made.
 
 ## Filesystem assumptions
 
