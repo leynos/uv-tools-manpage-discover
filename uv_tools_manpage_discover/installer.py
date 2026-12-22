@@ -55,6 +55,8 @@ def _directory(path: Path) -> bool:
 def _discover(root: Path) -> dict[str, list[Path]]:
     """Read only real directories beneath the configured tool root.
 
+    An unreadable entry raises `OSError`.
+
     Returns
     -------
     dict[str, list[Path]]
@@ -117,6 +119,8 @@ _SECTIONS = tuple(f"man{i}" for i in range(1, 10))
 def _target(link: Path) -> Path | None:
     """Read the actual target without following any dangling links.
 
+    An entry that cannot be inspected or read raises `OSError`.
+
     Returns
     -------
     Path | None
@@ -128,11 +132,13 @@ def _target(link: Path) -> Path | None:
 def _destinations(root: Path) -> dict[str, dict[str, Path | None]]:
     """Index occupied names and refuse redirected section directories.
 
+    An unreadable entry raises `OSError`. A redirected section raises
+    `ValueError`.
+
     Returns
     -------
     dict[str, dict[str, Path | None]]
         Occupied filenames and link targets by logical page.
-
     """
     entries: dict[str, dict[str, Path | None]] = co.defaultdict(dict)
     for key, path in _pages(root, destination=True):
