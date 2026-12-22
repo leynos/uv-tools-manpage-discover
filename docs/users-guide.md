@@ -25,7 +25,7 @@ when Rust is enabled, `cargo audit`.
 The Python baseline is `3.13` (minimum: 3.12).
 
 Git discovers Python sources from tracked and untracked files, including hidden
-action directories. `lint-python` runs Ruff 0.16.8 and Interrogate for 100%
+action directories. `lint-python` runs Ruff 0.17.8 and Interrogate for 100%
 docstring coverage, followed by the pinned base Pylint (`PYLINT_VERSION`). It
 uses the interpreter selected for the baseline:
 
