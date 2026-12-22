@@ -16,7 +16,7 @@ validation. It is used only by ``make lint-actions`` and is not a runtime API.
 import collections.abc as cabc
 import sys
 import typing as typ
-from pathlib import Path
+from pathlib import Path  # ruff: ignore[typing-only-standard-library-import] - Cyclopts resolves the runtime CLI annotation.
 
 import cyclopts
 import yaml
