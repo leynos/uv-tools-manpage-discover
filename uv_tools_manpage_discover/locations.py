@@ -39,6 +39,11 @@ def tool_directory(lookup: cabc.Callable[[], str] = ask_uv) -> Path:
 
     Errors from the lookup propagate unchanged.
 
+    Parameters
+    ----------
+    lookup
+        Source of the answer (defaults to asking uv).
+
     Returns
     -------
     Path
@@ -64,6 +69,13 @@ def tool_directory(lookup: cabc.Callable[[], str] = ask_uv) -> Path:
 
 def manual_directory(environ: cabc.Mapping[str, str], home: Path) -> Path:
     """Ignore relative XDG paths as required by the base directory convention.
+
+    Parameters
+    ----------
+    environ
+        Environment variables of the caller.
+    home
+        Home directory of the caller.
 
     Returns
     -------

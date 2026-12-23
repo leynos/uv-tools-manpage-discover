@@ -31,13 +31,14 @@ overwrite destination paths.
 
 ## Components
 
-- `policy.py` identifies page names, classifies providers against occupied
-  destination names, and defines the install, remove and conflict actions. It
-  does not access the filesystem.
-- `installer.py` groups discovered paths by page and separates the query from
-  the command. `plan_links` reads the tools, links and manifest and returns the
-  actions. `apply_and_record` carries them out and saves the manifest. A stale
-  link is removed only when it still matches its manifest entry.
+- `policy.py` identifies page names, decides which recorded links are still
+  owned, and turns a snapshot of the providers and destination into install,
+  remove and conflict actions. It does not access the filesystem.
+- `installer.py` adapts those decisions to the filesystem. `plan_links` reads
+  the tools, links and manifest, builds the snapshot and returns the actions.
+  `apply_and_record` carries them out and saves the manifest. It reads each
+  link again before removing it, and keeps an entry that no longer matches the
+  plan.
 - `locations.py` resolves the default directories. `ask_uv` runs `uv tool dir`
   through Cuprum with a deadline, and `tool_directory` validates its answer.
   The lookup is a parameter, so validation can be tested without uv.
@@ -64,8 +65,9 @@ of the printed changes were not made.
 The destination and manifest are expected to be in a user-owned directory. The
 manifest records only paths created by this command, so cleanup does not claim
 unrelated links. Concurrent external changes during a run are outside the
-supported operating model. Filesystem errors are surfaced to the caller and
-result in a non-zero command status.
+supported operating model: checking a link again narrows the time in which a
+replacement could be removed, but does not close it. Filesystem errors are
+surfaced to the caller and result in a non-zero command status.
 
 ## Distribution
 

@@ -5,12 +5,12 @@ contribute to it.
 
 ## Internal modules
 
-| Module         | Responsibility                                | Main functions                       |
-| -------------- | --------------------------------------------- | ------------------------------------ |
-| `policy.py`    | Page identity, provider decisions and actions | `page_key`, `decision`               |
-| `installer.py` | Reading, linking and recording pages          | `plan_links`, `apply_and_record`     |
-| `locations.py` | Default tool and manual directories           | `tool_directory`, `manual_directory` |
-| `cli.py`       | Options, reports and exit status              | `app`                                |
+| Module         | Responsibility                              | Main functions                       |
+| -------------- | ------------------------------------------- | ------------------------------------ |
+| `policy.py`    | Page identity, ownership and reconciliation | `page_key`, `reconcile`              |
+| `installer.py` | Reading, linking and recording pages        | `plan_links`, `apply_and_record`     |
+| `locations.py` | Default tool and manual directories         | `tool_directory`, `manual_directory` |
+| `cli.py`       | Options, reports and exit status            | `app`                                |
 
 The [discovery design](discovery-design.md) defines the conflict, ownership and
 partial-failure rules. Keep filesystem access out of `policy.py`, keep writes

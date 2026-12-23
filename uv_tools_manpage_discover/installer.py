@@ -9,11 +9,18 @@ import tempfile
 import typing as typ
 from pathlib import Path
 
-from .policy import Action, Conflict, Install, Remove, decision, page_key
+from .policy import (
+    Action,
+    Entries,
+    Install,
+    Remove,
+    Snapshot,
+    linked_sources,
+    page_key,
+    reconcile,
+)
 
 _RECORD = ".uv-tools-manpage-discover.json"
-
-type _Entries = cabc.Mapping[str, cabc.Mapping[str, Path | None]]
 
 
 @dc.dataclass(frozen=True, slots=True)
@@ -133,7 +140,7 @@ def _target(link: Path) -> Path | None:
     return link.readlink() if stat.S_ISLNK(link.lstat().st_mode) else None
 
 
-def _destinations(root: Path) -> dict[str, dict[str, Path | None]]:
+def _destinations(root: Path) -> Entries:
     """Index occupied names and refuse redirected section directories.
 
     An unreadable entry raises `OSError`. A redirected section raises
@@ -141,7 +148,7 @@ def _destinations(root: Path) -> dict[str, dict[str, Path | None]]:
 
     Returns
     -------
-    dict[str, dict[str, Path | None]]
+    Entries
         Occupied filenames and link targets by logical page.
     """
     entries: dict[str, dict[str, Path | None]] = co.defaultdict(dict)
@@ -234,29 +241,6 @@ def _save(record: Path, owned: cabc.Set[Path]) -> None:
             temp.unlink(missing_ok=True)
 
 
-def _link(root: Path, source: Path) -> Path:
-    """Place a page under the section directory it came from.
-
-    Returns
-    -------
-    Path
-        Destination path.
-    """
-    return root / source.parent.name / source.name
-
-
-def _is_linked(source: Path, current: _Entries) -> bool:
-    """Require the exact link so user replacements lose ownership.
-
-    Returns
-    -------
-    bool
-        Whether the destination still links to the source.
-    """
-    key = page_key(source.parent.name, source.name) or ""
-    return current.get(key, {}).get(source.name) == source
-
-
 def _is_missing(source: Path) -> bool:
     """Treat only absence as removal so that denied reads propagate.
 
@@ -272,44 +256,18 @@ def _is_missing(source: Path) -> bool:
     return False
 
 
-def _vacate(current: _Entries, removals: cabc.Iterable[Remove]) -> _Entries:
-    """Describe the destination as it will be after the removals.
-
-    Returns
-    -------
-    _Entries
-        Occupied filenames without the retired links.
-    """
-    gone = {action.link.name for action in removals}
-    return {
-        key: {name: target for name, target in names.items() if name not in gone}
-        for key, names in current.items()
-    }
-
-
-def _place(
-    root: Path, pages: cabc.Mapping[str, list[Path]], occupied: _Entries
-) -> cabc.Iterator[Action]:
-    """Propose links for unambiguous pages and report the others.
-
-    Yields
-    ------
-    Action
-        An installation or a conflict.
-    """
-    for key, sources in sorted(pages.items()):
-        match decision(sources, occupied.get(key, {})):
-            case "conflict":
-                yield Conflict(key, tuple(sources))
-            case "install":
-                yield Install(_link(root, sources[0]), sources[0])
-
-
 def plan_links(tools: Path, manual: Path) -> Plan:
     """Compare the tools, links and manifest without changing any of them.
 
     An unreadable directory raises `OSError`. A redirected section directory or
     an invalid manifest raises `ValueError`.
+
+    Parameters
+    ----------
+    tools
+        Tool directory, with one child directory for each tool.
+    manual
+        Destination that holds the section directories and ownership manifest.
 
     Returns
     -------
@@ -322,17 +280,27 @@ def plan_links(tools: Path, manual: Path) -> Plan:
     `plan_links(Path("tools"), Path("man")).actions`.
     """
     pages = _discover(tools)
-    current = _destinations(manual)
+    occupied = _destinations(manual)
     record = manual / _RECORD
     recorded = _ownership(record)
-    owned = frozenset(source for source in recorded if _is_linked(source, current))
-    removals = tuple(
-        Remove(_link(manual, source), source)
-        for source in sorted(owned)
-        if _is_missing(source)
-    )
-    placements = _place(manual, pages, _vacate(current, removals))
-    return Plan(record, recorded, owned, (*removals, *placements))
+    owned = linked_sources(recorded, occupied)
+    stale = frozenset(filter(_is_missing, owned))
+    actions = reconcile(Snapshot(manual, pages, occupied, stale))
+    return Plan(record, recorded, owned, actions)
+
+
+def _unlink(link: Path, source: Path) -> None:
+    """Remove a link only while it still leads to its recorded source.
+
+    The entry may have changed since it was planned or created. An entry that
+    cannot be inspected or removed raises `OSError`.
+    """
+    try:
+        target = _target(link)
+    except FileNotFoundError:
+        return
+    if target == source:
+        link.unlink()
 
 
 def apply_and_record(plan: Plan) -> None:
@@ -341,6 +309,12 @@ def apply_and_record(plan: Plan) -> None:
     Completed changes are recorded before an `OSError` from a later action
     propagates. If the manifest cannot be saved, the links created by this call
     are removed, because a later run could not tell them from foreign links.
+    An entry that replaced a link after planning is kept and is not owned.
+
+    Parameters
+    ----------
+    plan
+        Changes that `plan_links` returned.
 
     Examples
     --------
@@ -348,28 +322,28 @@ def apply_and_record(plan: Plan) -> None:
     `apply_and_record(plan_links(Path("tools"), Path("man")))`.
     """
     owned = set(plan.owned)
-    created: list[Path] = []
+    created: list[Install] = []
     try:
         for action in plan.actions:
             match action:
                 case Remove():
-                    action.link.unlink()
+                    _unlink(action.link, action.source)
                     owned.discard(action.source)
                 case Install():
                     action.link.parent.mkdir(parents=True, exist_ok=True)
                     action.link.symlink_to(action.source)
-                    created.append(action.link)
+                    created.append(action)
                     owned.add(action.source)
     finally:
         if owned != plan.recorded:
             _record(plan.record, owned, created)
 
 
-def _record(record: Path, owned: cabc.Set[Path], created: list[Path]) -> None:
+def _record(record: Path, owned: cabc.Set[Path], created: list[Install]) -> None:
     """Withdraw new links unless the manifest that owns them is saved."""
     try:
         _save(record, owned)
     except BaseException:
-        for link in created:
-            link.unlink()
+        for action in created:
+            _unlink(action.link, action.source)
         raise

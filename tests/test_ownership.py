@@ -15,7 +15,7 @@ from hypothesis import strategies as st
 from hypothesis.stateful import RuleBasedStateMachine, invariant, rule
 
 from tests.support import RECORD, page, run, snapshot
-from uv_tools_manpage_discover.installer import plan_links
+from uv_tools_manpage_discover.installer import apply_and_record, plan_links
 from uv_tools_manpage_discover.policy import Conflict, Install, Remove
 
 _TOOLS = st.sampled_from(["alpha", "beta"])
@@ -177,6 +177,26 @@ def test_missing_collection(
     assert capsys.readouterr().err == notice, "Missing directory went unmentioned"
     links = [link.readlink() for link in (tmp_path / "man/man1").iterdir()]
     assert links == ([] if name == "tools" else [source]), "Wrong links retained"
+
+
+@pytest.mark.parametrize("kind", ["file", "link", "missing"])
+def test_replacement_after_planning_survives(tmp_path: Path, kind: str) -> None:
+    """Leave an entry alone if it changed between planning and applying."""
+    source = page(tmp_path)
+    run(tmp_path)
+    source.unlink()
+    plan = plan_links(tmp_path / "tools", tmp_path / "man")
+    link = tmp_path / "man/man1/foo.1"
+    link.unlink()
+    match kind:
+        case "file":
+            link.write_text("mine", encoding="utf-8")
+        case "link":
+            link.symlink_to("elsewhere")
+    before = snapshot(link.parent)
+    apply_and_record(plan)
+    assert snapshot(link.parent) == before, "Replacement changed"
+    assert not _recorded(tmp_path), "Replacement is still owned"
 
 
 def test_preview_keeps_stale_links(tmp_path: Path) -> None:
