@@ -24,6 +24,14 @@ def test_invalid_answers(answer: str) -> None:
         locations.tool_directory(lambda: answer)
 
 
+def test_forced_colour(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Get a plain path from the real uv when the caller forces colour."""
+    monkeypatch.setenv("UV_TOOL_DIR", str(tmp_path))
+    monkeypatch.setenv("FORCE_COLOR", "1")
+    monkeypatch.delenv("NO_COLOR", raising=False)
+    assert locations.tool_directory() == tmp_path, "Path includes styling"
+
+
 @pytest.fixture
 def fake_uv(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch

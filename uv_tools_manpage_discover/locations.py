@@ -25,7 +25,8 @@ def ask_uv() -> str:
     """
     program = Program("uv")
     catalogue = ProgramCatalogue.from_programs(program, name="discovery")
-    command = sh.make(program, catalogue=catalogue)("tool", "dir")
+    # Forced colour applies to pipes too, and would put escapes in the path.
+    command = sh.make(program, catalogue=catalogue)("tool", "dir", "--color", "never")
     result = command.run_sync(timeout=UV_TIMEOUT)
     if result.exit_code:
         message = f"uv tool dir failed: {(result.stderr or '').strip()}"

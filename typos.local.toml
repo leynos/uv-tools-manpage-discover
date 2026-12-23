@@ -17,6 +17,7 @@ ignore = [
   '`[^`\n]+`',
   # External environment variables retain their published spelling.
   '\bNO_COLOR\b',
+  '\bFORCE_COLOR\b',
   '\bCARGO_TERM_COLOR\b',
 ]
 
