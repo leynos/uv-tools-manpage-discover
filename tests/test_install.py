@@ -79,9 +79,11 @@ def test_defaults(
 
 @pytest.mark.usefixtures("source")
 @pytest.mark.parametrize("kind", ["file", "link", "duplicate", "compressed"])
-def test_conflict(tmp_path: Path, kind: str) -> None:
+def test_conflict(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], kind: str
+) -> None:
     """Keep unrelated destinations and never pick a provider by scan order."""
-    other = page(tmp_path, name="bar.1.gz")
+    other = page(tmp_path, name="zed.1.gz")
     link = tmp_path / "man/man1/foo.1"
     link.parent.mkdir(parents=True)
     match kind:
@@ -94,6 +96,7 @@ def test_conflict(tmp_path: Path, kind: str) -> None:
     with pytest.raises(SystemExit) as error:
         run(tmp_path)
     assert error.value.code == 1, "Conflict went unreported"
+    assert not capsys.readouterr().err, "Installation failed"
     assert (link.parent / other.name).readlink() == other, "Independent page lost"
     match kind:
         case "file":

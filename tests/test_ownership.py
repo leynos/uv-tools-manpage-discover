@@ -1,6 +1,8 @@
 """Check that ownership records match the links left on disk."""
 
+import contextlib
 import errno
+import io
 import json
 import shutil
 import tempfile
@@ -54,11 +56,14 @@ class Lifecycle(RuleBasedStateMachine):
     def _sync(self, *options: str) -> None:
         """Accept a conflict exit, which these sequences often produce."""
         status = None
-        try:
-            run(self.root, *options)
-        except SystemExit as error:
-            status = error.code
+        errors = io.StringIO()
+        with contextlib.redirect_stderr(errors):
+            try:
+                run(self.root, *options)
+            except SystemExit as error:
+                status = error.code
         assert status in {None, 1}, "Unexpected exit status"
+        assert not errors.getvalue(), f"Run failed: {errors.getvalue()}"
 
     @rule(tool=_TOOLS, name=_NAMES)
     def install_source(self, tool: str, name: str) -> None:

@@ -44,7 +44,7 @@ def fake_uv(
             uv.write_text(f"#!/bin/sh\n{script}\n", encoding="utf-8")
             uv.chmod(0o755)
 
-    monkeypatch.setenv("PATH", f"{tmp_path / 'bin'}:/usr/bin:/bin")
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
     monkeypatch.setattr(locations, "UV_TIMEOUT", 0.5)
     return install
 
@@ -54,7 +54,7 @@ def fake_uv(
     [
         ("echo broken >&2; exit 3", "uv tool dir failed: broken"),
         ("echo relative", "invalid path: 'relative'"),
-        ("exec sleep 5", "timed out"),
+        ("exec /bin/sleep 5", "timed out"),
         (None, "No such file or directory: 'uv'"),
     ],
 )
