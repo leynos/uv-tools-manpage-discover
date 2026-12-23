@@ -1,0 +1,32 @@
+.TH UV-TOOLS-MANPAGE-DISCOVER 1
+.SH NAME
+uv-tools-manpage-discover \- link manual pages from installed uv tools
+.SH SYNOPSIS
+.B uv-tools-manpage-discover
+.RB [ \-\-dry\-run ]
+.RB [ \-\-tool\-dir " directory" ]
+.RB [ \-\-man\-dir " directory" ]
+.SH DESCRIPTION
+Discover manual sections 1 through 9 under each tool's share/man directory.
+Link unique pages into the user manual directory and remove stale links
+created by earlier invocations. Run again after installing, updating or
+removing a tool. Existing files and unrelated links are preserved.
+.PP
+If the destination is outside the default search path, add it to MANPATH with
+a trailing colon to keep the default path.
+.SH OPTIONS
+.TP
+.B \-\-dry\-run
+Report planned changes without writing them.
+.TP
+.BI \-\-tool\-dir " directory"
+Search this directory instead of asking uv tool dir.
+A missing directory is reported and treated as empty.
+.TP
+.BI \-\-man\-dir " directory"
+Select the root containing the manual section directories.
+The default is $XDG_DATA_HOME/man or $HOME/.local/share/man.
+.SH EXIT STATUS
+Zero on success, one on conflict or operational error.
+.SH SEE ALSO
+.BR man (1)

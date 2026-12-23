@@ -1,12 +1,13 @@
 # Documentation contents
 
-This page indexes the generated project's documentation. Browse the guides
-below.
+This page indexes the project's user and contributor documentation.
 
 ## Project guides
 
-- [User guide](users-guide.md) explains how to use the generated project and
-  its public build and test commands.
+- [User guide](users-guide.md) explains installation, discovery, conflicts,
+  cleanup, and project checks.
+- [Discovery design](discovery-design.md) records the ownership boundaries and
+  filesystem behaviour of the installer.
 - [Developer guide](developers-guide.md) explains the contributor workflow and
   points maintainers to script automation standards.
 - [Documentation style guide](documentation-style-guide.md) defines the
