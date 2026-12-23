@@ -50,6 +50,10 @@ section, `man3`, and is separate from `foo.3`. Files with other names are
 ignored. Discovery does not follow symlinked source pages or search nested
 directories.
 
+If the tools directory does not exist, the command says so on standard error
+and treats it as empty. It exits with status 0, removes links that it made to
+pages that no longer exist, and keeps the others.
+
 ## Conflicts and cleanup
 
 Pages with the same logical name and section conflict, including compressed and

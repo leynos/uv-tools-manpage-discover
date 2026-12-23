@@ -42,6 +42,8 @@ def _synchronize(tools: Path, manual: Path, *, dry_run: bool) -> bool:
         Whether every page had one compatible provider.
     """
     plan = plan_links(tools, manual)
+    if not tools.exists():
+        print(f"Tool directory not found: {tools}", file=sys.stderr)
     for action in plan.actions:
         print(_describe(action))
     if not dry_run:

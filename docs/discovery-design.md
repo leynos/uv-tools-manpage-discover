@@ -15,6 +15,13 @@ are ignored. Recognized compressed suffixes are `.gz`, `.bz2`, `.xz`, and
 `.zst`. A subsection page such as `foo.3ssl` is accepted in the directory of
 its parent section.
 
+A missing tool directory is an empty collection, not an error. It is missing
+before uv installs its first tool, and after a user deletes it. Links to its
+pages can then be retired. The command names the missing directory on standard
+error, because a mistyped `--tool-dir` looks the same. Links to pages that
+still exist are kept, so a mistyped directory retires nothing. Any other
+failure to read the directory is an error.
+
 The logical identity of a page is its filename without a compression suffix, so
 `foo.3` and `foo.3ssl` are separate pages. A compressed and uncompressed file
 with the same identity are competing providers. Multiple tools providing the

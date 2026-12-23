@@ -23,9 +23,9 @@ def page(
     return path
 
 
-def run(root: Path, *options: str) -> None:
+def run(root: Path, *options: str, tools: str = "tools") -> None:
     """Invoke discovery with isolated roots."""
-    app(["--tool-dir", str(root / "tools"), "--man-dir", str(root / "man"), *options])
+    app(["--tool-dir", str(root / tools), "--man-dir", str(root / "man"), *options])
 
 
 def snapshot(root: Path) -> dict[str, tuple[int, int, str]]:

@@ -63,7 +63,9 @@ class Lifecycle(RuleBasedStateMachine):
             except SystemExit as error:
                 status = error.code
         assert status in {None, 1}, "Unexpected exit status"
-        assert not errors.getvalue(), f"Run failed: {errors.getvalue()}"
+        tools = self.root / "tools"
+        notice = "" if tools.exists() else f"Tool directory not found: {tools}\n"
+        assert errors.getvalue() == notice, "Run failed"
 
     @rule(tool=_TOOLS, name=_NAMES)
     def install_source(self, tool: str, name: str) -> None:
@@ -75,6 +77,11 @@ class Lifecycle(RuleBasedStateMachine):
         """Drop a page from a tool."""
         source = self.root / "tools" / tool / "share/man/man1" / name
         source.unlink(missing_ok=True)
+
+    @rule()
+    def remove_collection(self) -> None:
+        """Drop the tool directory itself."""
+        shutil.rmtree(self.root / "tools", ignore_errors=True)
 
     @rule(name=_NAMES, link=st.booleans())
     def replace_destination(self, name: str, *, link: bool) -> None:
@@ -154,6 +161,22 @@ def test_plan_is_a_query(tmp_path: Path) -> None:
     assert installation == Install(section / "fresh.1", fresh), "Page not installed"
     assert conflict == Conflict("rival.1", rivals), "Rivals not reported"
     assert snapshot(tmp_path) == before, "Planning wrote to disk"
+
+
+@pytest.mark.parametrize("name", ["tools", "typo"])
+def test_missing_collection(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    """Retire links once the tools have gone, but not for a mistyped directory."""
+    source = page(tmp_path)
+    run(tmp_path)
+    missing = tmp_path / name
+    shutil.rmtree(missing, ignore_errors=True)
+    run(tmp_path, tools=name)
+    notice = f"Tool directory not found: {missing}\n"
+    assert capsys.readouterr().err == notice, "Missing directory went unmentioned"
+    links = [link.readlink() for link in (tmp_path / "man/man1").iterdir()]
+    assert links == ([] if name == "tools" else [source]), "Wrong links retained"
 
 
 def test_preview_keeps_stale_links(tmp_path: Path) -> None:

@@ -55,7 +55,7 @@ def _directory(path: Path) -> bool:
 def _discover(root: Path) -> dict[str, list[Path]]:
     """Read only real directories beneath the configured tool root.
 
-    An unreadable entry raises `OSError`.
+    A missing root holds no tools. An unreadable entry raises `OSError`.
 
     Returns
     -------
@@ -63,7 +63,11 @@ def _discover(root: Path) -> dict[str, list[Path]]:
         Sources indexed by logical page name.
     """
     pages: dict[str, list[Path]] = co.defaultdict(list)
-    for tool in sorted(root.iterdir()):
+    try:
+        tools = sorted(root.resolve(strict=True).iterdir())
+    except FileNotFoundError:
+        return pages
+    for tool in tools:
         share = tool / "share"
         manual = share / "man"
         if all(map(_directory, (tool, share, manual))):
@@ -317,7 +321,7 @@ def plan_links(tools: Path, manual: Path) -> Plan:
     Inspect an isolated collection with
     `plan_links(Path("tools"), Path("man")).actions`.
     """
-    pages = _discover(tools.resolve(strict=True))
+    pages = _discover(tools)
     current = _destinations(manual)
     record = manual / _RECORD
     recorded = _ownership(record)
